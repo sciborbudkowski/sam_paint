@@ -2,6 +2,8 @@
 
 SAM Paint is a browser-based pixel art editor for the SAM Coupé, built with Svelte 5 and TypeScript. It applies the computer’s screen and palette limits as you draw.
 
+<img src="./screenshot.png" alt="Screenshot" width="600">
+
 | Mode | Resolution | Colors from the 128-color palette |
 | --- | --- | --- |
 | 2 | 256 × 192 | 16, with at most 2 per 8 × 1 pixel group |
