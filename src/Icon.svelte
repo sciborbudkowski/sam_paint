@@ -1,6 +1,9 @@
 <script lang="ts">
-  export let name: string
-  export let size = 18
+  interface Props {
+    name: string
+    size?: number
+  }
+  let { name, size = 18 }: Props = $props()
   const paths: Record<string, string> = {
     deselect:
       'M3 7V3h4m4 0h2m4 0h4v4m0 4v2m0 4v4h-4m-4 0h-2m-4 0H3v-4m0-4v-2M9 9l6 6m0-6-6 6',

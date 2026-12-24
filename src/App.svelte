@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import Language from './Language.svelte'
   import { tr } from './i18n.ts'
   import TextEditor from './TextEditor.svelte'
@@ -64,26 +65,27 @@
     'Rozmycie',
   ]
   const keys = 'PESLWROFIMTB'
-  let ctrlPicker: 'idle' | 'ready' | 'sampled' = 'idle'
-  $: picking = ctrlPicker === 'ready'
-  $: activeTool = picking ? 'Pipeta' : tool
-  let tool = tools[0],
-    size = 1,
-    radius = 6,
-    ink = 9,
-    paper = 0
-  let blurSize = 7
+  let ctrlPicker = $state<'idle' | 'ready' | 'sampled'>('idle')
+  const picking = $derived(ctrlPicker === 'ready')
+  let tool = $state(tools[0])
+  const activeTool = $derived(picking ? 'Pipeta' : tool)
+  let size = $state(1)
+  let radius = $state(6)
+  let ink = $state(9)
+  let paper = $state(0)
+  let blurSize = $state(7)
   let smoothing: ReturnType<typeof filter> | null = null
-  $: shape = shapes.find((t) => t === tool)
-  let s = dusk(),
-    name = 'Zmierzch'
-  let revision = 0,
-    nextRevision = 0
+  const shape = $derived(shapes.find((t) => t === tool))
+  const initialScreen = dusk()
+  let s = $state.raw(initialScreen)
+  let name = $state('Zmierzch')
+  let revision = $state(0)
+  let nextRevision = 0
   // Each document keeps its own save point, also when restored via Undo.
-  let documentState = { saved: 0 }
-  $: dirty = revision !== documentState.saved
+  let documentState = $state({ saved: 0 })
+  const dirty = $derived(revision !== documentState.saved)
   let modeDialog: HTMLDialogElement
-  let nextMode: Mode = 4
+  let nextMode = $state<Mode>(4)
   function requestMode(mode: Mode) {
     if (mode === s.mode) return
     if (!dirty && !base) {
@@ -94,17 +96,17 @@
     modeDialog.showModal()
   }
   // s is the working copy of the active layer. Other pixel buffers stay immutable.
-  let stack: Layer[] = [background(s)]
-  let active = 0
-  let extension = '.scraw'
+  let stack = $state.raw<Layer[]>([background(initialScreen)])
+  let active = $state(0)
+  let extension = $state('.scraw')
   function withActive(layers: Layer[], index: number, screen: Screen) {
     return layers.map((l, i) =>
       i === index ? { ...l, pixels: screen.pixels } : l,
     )
   }
-  $: layers = withActive(stack, active, s)
-  $: composite = flatten(s, layers)
-  $: clearColor = stack[active].background ? paper : transparent
+  const layers = $derived(withActive(stack, active, s))
+  const composite = $derived(flatten(s, layers))
+  const clearColor = $derived(stack[active].background ? paper : transparent)
   function editable() {
     if (stack[active].visible) return true
     note('Warstwa jest ukryta. Kliknij ikonę oka, aby ją pokazać.')
@@ -127,10 +129,6 @@
     active++
     s = upper
   }
-  $: canPromote = !!selection && !base && !drag && stack[active].visible
-  $: canMergeDown =
-    !base && active > 0 && stack[active].visible && stack[active - 1].visible
-  $: canMergeVisible = !base && stack.filter((l) => l.visible).length > 1
   function promote() {
     if (!canPromote || !selection) return
     const rect = selection
@@ -210,31 +208,40 @@
     stack = next
     s = { ...s, pixels: stack[active].pixels.slice() }
   }
-  let canvas: HTMLCanvasElement,
-    preview: HTMLCanvasElement,
-    file: HTMLInputElement,
-    dialog: HTMLDialogElement
-  let areaW = 0,
-    areaH = 0,
-    zoom = 0,
-    grid = false,
-    editing = 0
-  let pos: Point | null = null,
-    selection: Rect | null = null,
-    clip: Blob | undefined
-  let drag: Point | null = null,
-    last: Point,
-    paint = 0,
-    timer: number,
-    notice = '',
-    timeout: number
-  let polygon: Point[] = [],
-    base: Screen | null = null
-  let pending: ReturnType<typeof bitmap> | null = null
-  let original: ImageBitmap | null = null
-  let shiftHeld = false
-  let pasteRatio: { width: number; height: number } | null = null
-  let resizeStart: {
+  let canvas = $state<HTMLCanvasElement>()!
+  let preview = $state<HTMLCanvasElement>()!
+  let file: HTMLInputElement
+  let dialog: HTMLDialogElement
+  let areaW = $state(0)
+  let areaH = $state(0)
+  let zoom = $state(0)
+  let grid = $state(false)
+  let editing = $state(0)
+  let pos = $state.raw<Point | null>(null)
+  let selection = $state.raw<Rect | null>(null)
+  let clip: Blob | undefined
+  let drag = $state.raw<Point | null>(null)
+  let last: Point
+  let paint = 0
+  let timer: number
+  let notice = $state('')
+  let timeout: number
+  let polygon = $state.raw<Point[]>([])
+  let base = $state.raw<Screen | null>(null)
+  const canPromote = $derived(
+    !!selection && !base && !drag && stack[active].visible,
+  )
+  const canMergeDown = $derived(
+    !base && active > 0 && stack[active].visible && stack[active - 1].visible,
+  )
+  const canMergeVisible = $derived(
+    !base && stack.filter((l) => l.visible).length > 1,
+  )
+  let pending = $state.raw<ReturnType<typeof bitmap> | null>(null)
+  let original = $state.raw<ImageBitmap | null>(null)
+  let shiftHeld = $state(false)
+  let pasteRatio = $state.raw<{ width: number; height: number } | null>(null)
+  let resizeStart = $state.raw<{
     rect: Rect
     x: number
     y: number
@@ -242,9 +249,12 @@
     dy: number
     previous: ReturnType<typeof bitmap> | null
     ratio: { width: number; height: number } | null
-  } | null = null
-  $: maxLength = original ? fitLength(pasteRatio ?? original, w) : 1
-  $: lengthPx = pending ? Math.max(pending.w, pending.h) : 1
+  } | null>(null)
+  const w = $derived(width(s.mode))
+  const maxLength = $derived(
+    original ? fitLength(pasteRatio ?? original, w) : 1,
+  )
+  const lengthPx = $derived(pending ? Math.max(pending.w, pending.h) : 1)
   function resize(length: number) {
     if (!original || !base || !selection) return
     length = Math.max(1, Math.min(maxLength, Math.round(length)))
@@ -303,7 +313,7 @@
   }
   let editor: TextEditor
   let textOrigin: Point = { x: 0, y: 0 }
-  let textPending = false
+  let textPending = $state(false)
   function insertText(data: NonNullable<typeof pending>) {
     const target = selection ?? textOrigin
     if (!base) base = s
@@ -311,31 +321,54 @@
     textPending = true
     place(target.x, target.y)
   }
-  $: if (textPending) recolor(ink)
+  $effect(() => {
+    if (!textPending) return
+    const color = ink
+    untrack(() => recolor(color))
+  })
   function recolor(color: number) {
     if (selection && pending) {
       place(selection.x, selection.y, color)
     }
   }
-  let moving: Point | null = null
+  let moving = $state.raw<Point | null>(null)
   let moveStart: Rect | null = null
   let lifted: Lifted | null = null
-  $: w = width(s.mode)
-  $: scale =
+  const scale = $derived(
     zoom ||
-    Math.max(
-      0.5,
-      Math.min(
-        8,
-        Math.floor(Math.min((areaW - 48) / 256, (areaH - 48) / 192) * 4) / 4,
+      Math.max(
+        0.5,
+        Math.min(
+          8,
+          Math.floor(Math.min((areaW - 48) / 256, (areaH - 48) / 192) * 4) / 4,
+        ),
       ),
-    )
-  $: if (canvas && preview) {
-    render(canvas, composite)
-    render(preview, composite)
-  }
-  $: brush = tool === 'Spray' ? radius : tool === 'Rozmycie' ? blurSize : size
-  $: hint =
+  )
+  const outlineRect = $derived(
+    selection ??
+      (pos
+        ? {
+            x: s.mode === 2 ? pos.x & ~7 : pos.x,
+            y: pos.y,
+            w: s.mode === 2 ? 8 : 1,
+            h: 1,
+          }
+        : null),
+  )
+  const outlineWidth = $derived(
+    outlineRect ? (outlineRect.w * 256 * scale) / w : 0,
+  )
+  const outlineHeight = $derived(outlineRect ? outlineRect.h * scale : 0)
+  $effect(() => {
+    if (canvas && preview) {
+      render(canvas, composite)
+      render(preview, composite)
+    }
+  })
+  const brush = $derived(
+    tool === 'Spray' ? radius : tool === 'Rozmycie' ? blurSize : size,
+  )
+  const hint = $derived(
     resizeStart && selection
       ? selection.w + ' × ' + selection.h + ' px'
       : shiftHeld && selection && !textPending && !picking
@@ -362,7 +395,8 @@
                             : 'Przeciągnij, aby zaznaczyć fragment'
                           : s.mode === 2
                             ? 'Dwa kolory na każde 8 × 1 px'
-                            : 'LPM rysuje · PPM używa tła'
+                            : 'LPM rysuje · PPM używa tła',
+  )
   function note(t: string) {
     notice = t
     clearTimeout(timeout)
@@ -387,8 +421,8 @@
   }
   type State = ReturnType<typeof snapshot>
   let beforePaste: State | null = null
-  let past: State[] = [],
-    future: State[] = []
+  let past = $state.raw<State[]>([])
+  let future = $state.raw<State[]>([])
   function remember(screen = s, selectionOnly = false) {
     record(snapshot(screen, selectionOnly))
   }
@@ -493,6 +527,11 @@
       Math.min(20, n > 0 ? Math.floor(scale) + 1 : Math.ceil(scale) - 1),
     )
   }
+  // Uint8Array writes are not reactive. Publish the changed screen once per
+  // drawing update without copying the pixel buffer or proxying undo snapshots.
+  function pixelsChanged() {
+    s = { ...s }
+  }
   function stamp(x: number, y: number) {
     const columns = shape && w === 512 ? 2 * size - 1 : size
     const left = x - Math.floor(columns / 2),
@@ -511,7 +550,7 @@
         paint,
       )
     }
-    s = s
+    pixelsChanged()
   }
   function drawShape(p: Point, locked: boolean) {
     if (!base || !drag || !shape) return
@@ -532,7 +571,7 @@
           smoothing?.cover(s, x + dx, y + dy)
       }
   }
-  function effect(kind: 'negative' | 'blur') {
+  function applyFilter(kind: 'negative' | 'blur') {
     if (base || !editable()) return
     remember()
     const result = applyEffect(s, kind, selection, stack.length === 1)
@@ -566,7 +605,6 @@
   function drawPoly(p: Point) {
     s = structuredClone(base!)
     polygon.forEach((v, i) => line(v, polygon[i + 1] || p, stamp))
-    s = s
   }
   function finish() {
     if (!base) return
@@ -651,7 +689,7 @@
     if (tool === 'Wiadro') {
       remember()
       fill(s, p, paint)
-      s = s
+      pixelsChanged()
       return
     }
     drag = last = p
@@ -665,13 +703,13 @@
       smoothing = filter(base, 'blur')
       soften(p.x, p.y)
       smoothing.flush(s)
-      s = s
+      pixelsChanged()
     } else if (tool === 'Spray') {
       spray()
       timer = window.setInterval(spray, 45)
     } else {
       stamp(p.x, p.y)
-      s = s
+      pixelsChanged()
     }
   }
   function move(e: PointerEvent) {
@@ -710,7 +748,7 @@
       spray()
     } else line(last, p, stamp)
     last = p
-    s = s
+    if (smoothing || tool === 'Ołówek' || tool === 'Gumka') pixelsChanged()
   }
   function up(e: PointerEvent) {
     if (!e.isPrimary) return
@@ -782,7 +820,7 @@
       s = structuredClone(lifted.screen)
       if (!lifted.overlay) clearArea(lifted.rect, lifted.background)
     } else clearArea(selection, clearColor)
-    s = s
+    pixelsChanged()
     reset()
   }
   async function copy(cut = false) {
@@ -813,7 +851,6 @@
       if (v !== 255)
         pixel(s, x + (i % pw), y + Math.floor(i / pw), textPending ? color : v)
     })
-    s = s
   }
   async function paste(blob?: Blob) {
     try {
@@ -957,19 +994,19 @@
 </script>
 
 <svelte:window
-  on:keydown={key}
-  on:blur={() => {
+  onkeydown={key}
+  onblur={() => {
     ctrlPicker = 'idle'
     shiftHeld = false
     endResize()
   }}
-  on:keyup={(e) => {
+  onkeyup={(e) => {
     if (e.key === 'Control' && !e.ctrlKey) ctrlPicker = 'idle'
     if (e.key === 'Shift') shiftHeld = e.shiftKey
     if (e.key === 'Shift' && drag && shape) drawShape(last, e.shiftKey)
   }}
-  on:paste={onPaste}
-  on:beforeunload={(e) => {
+  onpaste={onPaste}
+  onbeforeunload={(e) => {
     if (dirty || base) e.preventDefault()
   }}
 />
@@ -1108,13 +1145,13 @@
             label: 'Negatyw',
             icon: 'negative',
             disabled: !!base,
-            run: () => effect('negative'),
+            run: () => applyFilter('negative'),
           },
           {
             label: 'Rozmycie',
             icon: 'Rozmycie',
             disabled: !!base,
-            run: () => effect('blur'),
+            run: () => applyFilter('blur'),
           },
           {
             label: 'Pędzel rozmycia',
@@ -1133,7 +1170,7 @@
     type="file"
     accept=".scraw,.scproj"
     bind:this={file}
-    on:change={openFile}
+    onchange={openFile}
   />
   <div class="filename">
     <Icon name="image" size={16} />{name}{extension}{dirty ? ' •' : ''}
@@ -1153,10 +1190,10 @@
     )}
   </p>
   <div>
-    <button on:click={() => modeDialog.close()}>{$tr('Anuluj')}</button>
+    <button onclick={() => modeDialog.close()}>{$tr('Anuluj')}</button>
     <button
       class="primary"
-      on:click={() => {
+      onclick={() => {
         modeDialog.close()
         replace(blank(nextMode))
       }}>{$tr('Zmień tryb')}</button
@@ -1169,9 +1206,9 @@
       <h2>{$tr('Tryb ekranu')}</h2>
       <div class="modes">
         {#each [2, 3, 4] as m}<button
-            class:active={s.mode === m}
+            class={{ active: s.mode === m }}
             title={'Mode ' + m + ' · ' + $tr('nowy ekran')}
-            on:click={() => {
+            onclick={() => {
               requestMode(m as Mode)
             }}>{m}</button
           >{/each}
@@ -1183,8 +1220,8 @@
       {#each tools as t, i}
         <button
           title={$tr(t) + ' (' + keys[i] + ')'}
-          class:active={activeTool === t}
-          on:click={() => choose(t)}
+          class={{ active: activeTool === t }}
+          onclick={() => choose(t)}
           ><Icon name={t} size={19} /><span>{$tr(t)}</span><kbd>{keys[i]}</kbd
           ></button
         >
@@ -1202,7 +1239,7 @@
           aria-label={$tr('Rozmiar')}
           value={brush}
           style={'--range:' + ((brush - 1) / 15) * 100 + '%'}
-          on:input={(e) => {
+          oninput={(e) => {
             if (tool === 'Spray') radius = +e.currentTarget.value
             else if (tool === 'Rozmycie') blurSize = +e.currentTarget.value
             else size = +e.currentTarget.value
@@ -1216,75 +1253,75 @@
       <button
         title={$tr('Cofnij') + ' (Ctrl+Z)'}
         disabled={!past.length && !base}
-        on:click={() => history()}><Icon name="undo" /></button
+        onclick={() => history()}><Icon name="undo" /></button
       >
       <button
         title={$tr('Ponów') + ' (Ctrl+Y)'}
         disabled={!future.length}
-        on:click={() => history(false)}><Icon name="redo" /></button
+        onclick={() => history(false)}><Icon name="redo" /></button
       >
       <i></i>
       <button
         title={$tr('Wytnij') + ' (Ctrl+X)'}
         disabled={!selection || !!base}
-        on:click={() => copy(true)}><Icon name="cut" /></button
+        onclick={() => copy(true)}><Icon name="cut" /></button
       >
-      <button title={$tr('Kopiuj') + ' (Ctrl+C)'} on:click={() => copy()}
+      <button title={$tr('Kopiuj') + ' (Ctrl+C)'} onclick={() => copy()}
         ><Icon name="copy" /></button
       >
-      <button title={$tr('Wklej') + ' (Ctrl+V)'} on:click={() => paste()}
+      <button title={$tr('Wklej') + ' (Ctrl+V)'} onclick={() => paste()}
         ><Icon name="paste" /></button
       >
       {#if selection}
         <button
           title={$tr('Odznacz') + ' (Ctrl+D)'}
           aria-label={$tr('Odznacz')}
-          on:click={deselect}><Icon name="deselect" /></button
+          onclick={deselect}><Icon name="deselect" /></button
         >
         {#if !pending}
           <button
             title={$tr('Zaznaczenie na nową warstwę')}
             aria-label={$tr('Zaznaczenie na nową warstwę')}
             disabled={!canPromote}
-            on:click={promote}><Icon name="promote" /></button
+            onclick={promote}><Icon name="promote" /></button
           >
         {/if}
         <i></i>
         <button
           title={$tr('Centruj w pionie')}
           aria-label={$tr('Centruj w pionie')}
-          on:click={() => center('vertical')}><Icon name="centerY" /></button
+          onclick={() => center('vertical')}><Icon name="centerY" /></button
         >
         <button
           title={$tr('Centruj w poziomie')}
           aria-label={$tr('Centruj w poziomie')}
-          on:click={() => center('horizontal')}><Icon name="centerX" /></button
+          onclick={() => center('horizontal')}><Icon name="centerX" /></button
         >
         <button
           title={$tr('Centruj na ekranie')}
           aria-label={$tr('Centruj na ekranie')}
-          on:click={() => center('both')}><Icon name="centerXY" /></button
+          onclick={() => center('both')}><Icon name="centerXY" /></button
         >
       {/if}
       <div class="space"></div>
       <button
         title={$tr('Siatka') + ' (G)'}
-        class:active={grid}
-        on:click={() => (grid = !grid)}
+        class={{ active: grid }}
+        onclick={() => (grid = !grid)}
         ><Icon name="grid" /><span>{$tr('Siatka')}</span></button
       >
       <i></i>
-      <button title={$tr('Pomniejsz')} on:click={() => zoomBy(-1)}
+      <button title={$tr('Pomniejsz')} onclick={() => zoomBy(-1)}
         ><Icon name="minus" /></button
       >
       <output>{scale * 100}%</output>
-      <button title={$tr('Powiększ')} on:click={() => zoomBy(1)}
+      <button title={$tr('Powiększ')} onclick={() => zoomBy(1)}
         ><Icon name="plus" /></button
       >
       <button
         title={$tr('Dopasuj do okna')}
-        class:active={!zoom}
-        on:click={() => (zoom = 0)}><Icon name="fit" /></button
+        class={{ active: !zoom }}
+        onclick={() => (zoom = 0)}><Icon name="fit" /></button
       >
     </nav>
     <div class="stage" bind:clientWidth={areaW} bind:clientHeight={areaH}>
@@ -1295,37 +1332,28 @@
       >
         <canvas
           bind:this={canvas}
-          class:movable={selection && !drag && !picking}
-          on:contextmenu|preventDefault
-          on:pointerdown={down}
-          on:pointermove={move}
-          on:pointerup={up}
-          on:pointercancel={reset}
-          on:pointerleave={() => (pos = null)}
+          class={{ movable: selection && !drag && !picking }}
+          oncontextmenu={(e) => e.preventDefault()}
+          onpointerdown={down}
+          onpointermove={move}
+          onpointerup={up}
+          onpointercancel={reset}
+          onpointerleave={() => (pos = null)}
           aria-label={$tr('Płótno')}
         ></canvas>
         {#if grid}<div
             class="grid"
             style:background-size={(256 * scale) / w + 'px ' + scale + 'px'}
           ></div>{/if}
-        {#if selection || pos}
-          {@const r = selection ?? {
-            x: s.mode === 2 ? pos!.x & ~7 : pos!.x,
-            y: pos!.y,
-            w: s.mode === 2 ? 8 : 1,
-            h: 1,
-          }}
+        {#if outlineRect}
           <div
-            class="outline"
-            class:selected={selection}
-            style:left={(r.x / w) * 100 + '%'}
-            style:top={(r.y / 192) * 100 + '%'}
-            style:width={(r.w / w) * 100 + '%'}
-            style:height={(r.h / 192) * 100 + '%'}
+            class={['outline', { selected: !!selection }]}
+            style:left={(outlineRect.x / w) * 100 + '%'}
+            style:top={(outlineRect.y / 192) * 100 + '%'}
+            style:width={(outlineRect.w / w) * 100 + '%'}
+            style:height={(outlineRect.h / 192) * 100 + '%'}
           >
-            {#if selection && !drag && !moving && !textPending && (resizeStart || (!picking && (shiftHeld || (original && (r.w * 256 * scale) / w >= 20 && r.h * scale >= 20))))}
-              {@const sx = (r.w * 256 * scale) / w}
-              {@const sy = r.h * scale}
+            {#if selection && !drag && !moving && !textPending && (resizeStart || (!picking && (shiftHeld || (original && outlineWidth >= 20 && outlineHeight >= 20))))}
               {#each handles as [dx, dy]}
                 {#if (dx && dy) || shiftHeld || resizeStart}
                   <button
@@ -1341,12 +1369,12 @@
                     style:left={'calc(' +
                       (dx + 1) * 50 +
                       '% + ' +
-                      dx * Math.max(0, 15 - sx / 2) +
+                      dx * Math.max(0, 15 - outlineWidth / 2) +
                       'px)'}
                     style:top={'calc(' +
                       (dy + 1) * 50 +
                       '% + ' +
-                      dy * Math.max(0, 15 - sy / 2) +
+                      dy * Math.max(0, 15 - outlineHeight / 2) +
                       'px)'}
                     style:cursor={!dx
                       ? 'ns-resize'
@@ -1355,14 +1383,14 @@
                         : dx === dy
                           ? 'nwse-resize'
                           : 'nesw-resize'}
-                    on:pointerdown={(e) => beginResize(e, dx, dy)}
-                    on:pointermove={dragResize}
-                    on:pointerup={(e) => {
+                    onpointerdown={(e) => beginResize(e, dx, dy)}
+                    onpointermove={dragResize}
+                    onpointerup={(e) => {
                       dragResize(e)
                       endResize()
                     }}
-                    on:pointercancel={() => endResize(true)}
-                    on:lostpointercapture={() => endResize()}
+                    onpointercancel={() => endResize(true)}
+                    onlostpointercapture={() => endResize()}
                   ></button>
                 {/if}
               {/each}
@@ -1372,7 +1400,7 @@
       </div>
     </div>
     {#if pending || polygon.length}
-      <div class="confirm" class:scaling={original}>
+      <div class={['confirm', { scaling: !!original }]}>
         {#if original && pending}
           <output>{pending.w} × {pending.h} px</output>
           <input
@@ -1382,16 +1410,16 @@
             max={maxLength}
             value={lengthPx}
             style:--range={((lengthPx - 1) / (maxLength - 1)) * 100 + '%'}
-            on:input={(e) => resize(+e.currentTarget.value)}
+            oninput={(e) => resize(+e.currentTarget.value)}
           />
-          <button on:click={() => resize(maxLength)}>{$tr('Dopasuj')}</button>
+          <button onclick={() => resize(maxLength)}>{$tr('Dopasuj')}</button>
         {/if}
-        {#if textPending}<button on:click={() => editor.show(true)}
+        {#if textPending}<button onclick={() => editor.show(true)}
             >{$tr('Edytuj')}</button
           >{/if}
-        <button on:click={cancelOperation}>{$tr('Anuluj')}</button><button
+        <button onclick={cancelOperation}>{$tr('Anuluj')}</button><button
           class="primary"
-          on:click={finish}
+          onclick={finish}
           >{$tr(
             textPending ? 'Wstaw' : pending ? 'Wklej' : 'Zamknij wielokąt',
           )}</button
@@ -1407,7 +1435,7 @@
     <section class="palette">
       <h2>
         {$tr('Paleta')}
-        <button title={$tr('Edytuj kolor')} on:click={() => palette(ink)}
+        <button title={$tr('Edytuj kolor')} onclick={() => palette(ink)}
           ><Icon name="settings" size={17} /></button
         >
       </h2>
@@ -1422,10 +1450,13 @@
               ' · ' +
               $tr('dwuklik edytuje')}
             style:background={css(v)}
-            class:chosen={ink === i}
-            on:click={() => (ink = i)}
-            on:contextmenu|preventDefault={() => (paper = i)}
-            on:dblclick={() => palette(i)}
+            class={{ chosen: ink === i }}
+            onclick={() => (ink = i)}
+            oncontextmenu={(e) => {
+              e.preventDefault()
+              paper = i
+            }}
+            ondblclick={() => palette(i)}
             aria-label={$tr('Indeks') +
               ' ' +
               i.toString(16).toUpperCase() +
@@ -1442,15 +1473,15 @@
       <div class="pair">
         <button
           title={$tr('Edytuj kolor rysowania')}
-          on:click={() => palette(ink)}
+          onclick={() => palette(ink)}
           ><em style:background={css(s.palette[ink])}></em>{$tr(
             'Kolor',
           )}</button
         >
-        <button title={$tr('Zamień kolory') + ' (X)'} on:click={swap}
+        <button title={$tr('Zamień kolory') + ' (X)'} onclick={swap}
           ><Icon name="swap" size={16} /></button
         >
-        <button title={$tr('Edytuj tło')} on:click={() => palette(paper)}
+        <button title={$tr('Edytuj tło')} onclick={() => palette(paper)}
           ><em style:background={css(s.palette[paper])}></em>{$tr(
             'Tło',
           )}</button
@@ -1462,7 +1493,7 @@
       <div>
         <em style:background={css(s.palette[ink])}></em><strong
           >{s.palette[ink]}</strong
-        ><button on:click={() => palette(ink)}>{$tr('Edytuj')}</button>
+        ><button onclick={() => palette(ink)}>{$tr('Edytuj')}</button>
       </div>
     </section>
     <Layers
@@ -1487,7 +1518,7 @@
 <dialog bind:this={dialog}>
   <h2>
     {$tr('Kolor SAM · indeks')}
-    {editing}<button title={$tr('Zamknij')} on:click={() => dialog.close()}
+    {editing}<button title={$tr('Zamknij')} onclick={() => dialog.close()}
       ><Icon name="close" /></button
     >
   </h2>
@@ -1495,11 +1526,13 @@
     {#each master as v}
       <button
         title={'SAM ' + v}
-        class:chosen={s.palette[editing] === v}
+        class={{ chosen: s.palette[editing] === v }}
         style:background={css(v)}
-        on:click={() => {
+        onclick={() => {
           remember()
-          s.palette[editing] = v
+          const palette = s.palette.slice()
+          palette[editing] = v
+          s = { ...s, palette }
           dialog.close()
         }}>{v}</button
       >

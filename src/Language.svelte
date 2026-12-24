@@ -1,3 +1,5 @@
+<svelte:options runes={true} />
+
 <script lang="ts">
   import { language } from './i18n.ts'
 </script>
@@ -8,7 +10,7 @@
     aria-label="Polski"
     title="Polski"
     aria-pressed={$language === 'pl'}
-    on:click={() => language.set('pl')}
+    onclick={() => language.set('pl')}
   >
     <svg viewBox="0 0 30 18" aria-hidden="true"
       ><path fill="white" d="M0 0h30v18H0z" /><path
@@ -22,7 +24,7 @@
     aria-label="English"
     title="English"
     aria-pressed={$language === 'en'}
-    on:click={() => language.set('en')}
+    onclick={() => language.set('en')}
   >
     <svg viewBox="0 0 30 18" aria-hidden="true">
       <path fill="#163a86" d="M0 0h30v18H0z" />

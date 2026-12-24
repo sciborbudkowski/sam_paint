@@ -2,19 +2,22 @@
   import { tr } from './i18n.ts'
   import Icon from './Icon.svelte'
   import { tick } from 'svelte'
-  export let groups: {
-    name: string
-    items: {
-      label: string
-      icon: string
-      run: () => void
-      key?: string
-      disabled?: boolean
-      divider?: boolean
+  interface Props {
+    groups: {
+      name: string
+      items: {
+        label: string
+        icon: string
+        run: () => void
+        key?: string
+        disabled?: boolean
+        divider?: boolean
+      }[]
     }[]
-  }[]
+  }
+  let { groups }: Props = $props()
   let bar: HTMLDivElement
-  let active = ''
+  let active = $state('')
   function outside(e: Event) {
     if (!bar.contains(e.target as Node)) active = ''
   }
@@ -49,19 +52,19 @@
 </script>
 
 <svelte:window
-  on:pointerdown={outside}
-  on:focusin={outside}
-  on:blur={() => (active = '')}
+  onpointerdown={outside}
+  onfocusin={outside}
+  onblur={() => (active = '')}
 />
 <div class="menubar" bind:this={bar} role="group" aria-label={$tr('Menu')}>
   {#each groups as group}
     <div class="group">
       <button
-        on:keydown={keys}
-        class:active={active === group.name}
+        onkeydown={keys}
+        class={{ active: active === group.name }}
         data-menu={group.name}
         aria-expanded={active === group.name}
-        on:click={() => (active = active === group.name ? '' : group.name)}
+        onclick={() => (active = active === group.name ? '' : group.name)}
         >{$tr(group.name)}</button
       >
       {#if active === group.name}
@@ -69,9 +72,9 @@
           {#each group.items as item}
             {#if item.divider}<hr />{/if}
             <button
-              on:keydown={keys}
+              onkeydown={keys}
               disabled={item.disabled}
-              on:click={() => {
+              onclick={() => {
                 active = ''
                 item.run()
               }}

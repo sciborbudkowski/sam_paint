@@ -4,43 +4,66 @@
   import { render } from './clipboard.ts'
   import type { Screen } from './sam.ts'
   import type { Layer, LayerAction } from './layers.ts'
-  export let canMergeDown: boolean
-  export let canMergeVisible: boolean
-  export let merge: (allVisible: boolean) => void
-  export let layers: Layer[]
-  export let active: number
-  export let screen: Screen
-  export let change: (action: LayerAction, index: number) => void
-  let expanded = false
-  type Thumbnail = Screen & { editing: boolean }
-  function thumbnail(node: HTMLCanvasElement, data: Thumbnail) {
-    let lastPixels: Uint8Array | undefined
-    let lastPalette = ''
-    function update(value: Thumbnail) {
-      const key = value.palette.join(',')
-      if (!value.editing && lastPixels === value.pixels && key === lastPalette)
-        return
-      lastPixels = value.pixels
-      lastPalette = key
-      render(node, value)
+  interface Props {
+    canMergeDown: boolean
+    canMergeVisible: boolean
+    merge: (allVisible: boolean) => void
+    layers: Layer[]
+    active: number
+    screen: Screen
+    change: (action: LayerAction, index: number) => void
+  }
+  let {
+    canMergeDown,
+    canMergeVisible,
+    merge,
+    layers,
+    active,
+    screen,
+    change,
+  }: Props = $props()
+  let expanded = $state(false)
+
+  const rows = $derived(
+    layers
+      .map((layer, index) => ({
+        layer,
+        index,
+        label:
+          layer.background && layer.name === 'Tło' ? $tr('Tło') : layer.name,
+      }))
+      .reverse(),
+  )
+  function thumbnail(index: number) {
+    return (node: HTMLCanvasElement) => {
+      let lastPixels: Uint8Array | undefined
+      let lastPalette = ''
+      $effect(() => {
+        const pixels = layers[index]?.pixels
+        if (!pixels) return
+        const key = screen.palette.join(',')
+        if (index !== active && lastPixels === pixels && lastPalette === key)
+          return
+        lastPixels = pixels
+        lastPalette = key
+        render(node, { ...screen, pixels })
+      })
     }
-    update(data)
-    return { update }
   }
 </script>
 
-<section class:expanded>
+<section class={{ expanded }}>
   <h2>
     {$tr('Warstwy')}
     <button
       title={$tr('Dodaj warstwę')}
       aria-label={$tr('Dodaj warstwę')}
-      on:click={() => change('add', active)}><Icon name="plus" /></button
+      onclick={() => change('add', active)}><Icon name="plus" /></button
     >
   </h2>
   <button
     class="compact"
-    on:click={() => (expanded = !expanded)}
+    onclick={() => (expanded = !expanded)}
     aria-expanded={expanded}
     ><Icon name="layers" />{layers[active].background &&
     layers[active].name === 'Tło'
@@ -55,60 +78,56 @@
       <button
         class="mobile"
         title={$tr('Dodaj warstwę')}
-        on:click={() => change('add', active)}><Icon name="plus" /></button
+        onclick={() => change('add', active)}><Icon name="plus" /></button
       >
       <button
         title={$tr('Przenieś wyżej')}
         disabled={active === layers.length - 1}
-        on:click={() => change('up', active)}><Icon name="up" /></button
+        onclick={() => change('up', active)}><Icon name="up" /></button
       >
       <button
         title={$tr('Przenieś niżej')}
         disabled={active === 0}
-        on:click={() => change('down', active)}><Icon name="down" /></button
+        onclick={() => change('down', active)}><Icon name="down" /></button
       >
       <button
         title={$tr('Powiel warstwę')}
-        on:click={() => change('duplicate', active)}
+        onclick={() => change('duplicate', active)}
         ><Icon name="copy" size={16} /></button
       >
       <button
         title={$tr('Zmień nazwę')}
-        on:click={() => change('rename', active)}
+        onclick={() => change('rename', active)}
         ><Icon name="Ołówek" size={16} /></button
       >
       <button
         disabled={!canMergeDown}
         title={$tr('Scal w dół')}
         aria-label={$tr('Scal w dół')}
-        on:click={() => merge(false)}
-        ><Icon name="mergeDown" size={16} /></button
+        onclick={() => merge(false)}><Icon name="mergeDown" size={16} /></button
       >
       <button
         disabled={!canMergeVisible}
         title={$tr('Scal widoczne warstwy')}
         aria-label={$tr('Scal widoczne warstwy')}
-        on:click={() => merge(true)}
+        onclick={() => merge(true)}
         ><Icon name="mergeVisible" size={16} /></button
       >
       <button
         title={$tr('Usuń warstwę')}
         disabled={layers.length === 1}
-        on:click={() => change('delete', active)}
+        onclick={() => change('delete', active)}
         ><Icon name="trash" size={16} /></button
       >
     </div>
     <div class="rows">
-      {#each layers.slice().reverse() as layer, k}
-        {@const index = layers.length - 1 - k}
-        {@const label =
-          layer.background && layer.name === 'Tło' ? $tr('Tło') : layer.name}
-        <div class="row" class:current={index === active}>
+      {#each rows as { layer, index, label }}
+        <div class={['row', { current: index === active }]}>
           <button
             class="eye"
             title={$tr(layer.visible ? 'Ukryj' : 'Pokaż') + ' ' + label}
             aria-pressed={layer.visible}
-            on:click={() => change('visibility', index)}
+            onclick={() => change('visibility', index)}
           >
             <Icon name={layer.visible ? 'eye' : 'hidden'} size={16} />
           </button>
@@ -116,16 +135,10 @@
             class="select"
             title={label}
             aria-pressed={index === active}
-            on:click={() => change('select', index)}
-            on:dblclick={() => change('rename', index)}
+            onclick={() => change('select', index)}
+            ondblclick={() => change('rename', index)}
           >
-            <canvas
-              use:thumbnail={{
-                ...screen,
-                pixels: layer.pixels,
-                editing: index === active,
-              }}
-            ></canvas>
+            <canvas {@attach thumbnail(index)}></canvas>
             <span>{label}</span>
           </button>
         </div>

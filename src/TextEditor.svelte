@@ -2,19 +2,22 @@
   import { tr, language } from './i18n.ts'
   import { fontAPI, generic, rasterize } from './text.ts'
   import { type Mode } from './sam.ts'
-  export let mode: Mode
-  export let insert: (data: NonNullable<ReturnType<typeof rasterize>>) => void
-  let dialog: HTMLDialogElement,
-    field: HTMLTextAreaElement,
-    preview: HTMLCanvasElement
-  let text = '',
-    family = 'monospace',
-    size = 16,
-    bold = false,
-    italic = false
-  let fonts: string[] = [],
-    status = '',
-    busy = false
+  interface Props {
+    mode: Mode
+    insert: (data: NonNullable<ReturnType<typeof rasterize>>) => void
+  }
+  let { mode, insert }: Props = $props()
+  let dialog: HTMLDialogElement
+  let field: HTMLTextAreaElement
+  let preview = $state<HTMLCanvasElement>()
+  let text = $state('')
+  let family = $state('monospace')
+  let size = $state(16)
+  let bold = $state(false)
+  let italic = $state(false)
+  let fonts = $state.raw<string[]>([])
+  let status = $state('')
+  let busy = $state(false)
   export function show(edit = false) {
     if (!edit) text = ''
     dialog.showModal()
@@ -40,19 +43,22 @@
       busy = false
     }
   }
-  $: data =
+  const data = $derived(
     Number.isInteger(size) && size >= 5 && size <= 192 && family.trim()
       ? rasterize(text, family, size, bold, italic, mode)
-      : null
-  $: if (preview && data) {
-    preview.width = data.w
-    preview.height = data.h
-    const ctx = preview.getContext('2d')!
-    ctx.fillStyle = '#fff'
-    data.pixels.forEach((v, i) => {
-      if (v === 0) ctx.fillRect(i % data!.w, Math.floor(i / data!.w), 1, 1)
-    })
-  }
+      : null,
+  )
+  $effect(() => {
+    if (preview && data) {
+      preview.width = data.w
+      preview.height = data.h
+      const ctx = preview.getContext('2d')!
+      ctx.fillStyle = '#fff'
+      data.pixels.forEach((v, i) => {
+        if (v === 0) ctx.fillRect(i % data!.w, Math.floor(i / data!.w), 1, 1)
+      })
+    }
+  })
   function apply() {
     if (!data) return
     dialog.close()
@@ -61,7 +67,12 @@
 </script>
 
 <dialog bind:this={dialog} aria-label={$tr('Wstaw tekst')}>
-  <form on:submit|preventDefault={apply}>
+  <form
+    onsubmit={(e) => {
+      e.preventDefault()
+      apply()
+    }}
+  >
     <h2>{$tr('Wstaw tekst')}</h2>
     <textarea
       bind:this={field}
@@ -70,7 +81,7 @@
       rows="3"
       placeholder={$tr('Wpisz tekst…')}
       aria-label={$tr('Tekst')}
-      on:keydown={(e) => {
+      onkeydown={(e) => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
           e.preventDefault()
           e.stopPropagation()
@@ -95,7 +106,7 @@
       {#if fontAPI.queryLocalFonts}<button
           type="button"
           disabled={busy}
-          on:click={loadFonts}>{$tr('Wczytaj systemowe')}</button
+          onclick={loadFonts}>{$tr('Wczytaj systemowe')}</button
         >{/if}
     </div>
     <small
@@ -112,15 +123,15 @@
       >
       <button
         type="button"
-        class:active={bold}
+        class={{ active: bold }}
         aria-pressed={bold}
-        on:click={() => (bold = !bold)}>{$tr('Pogrubienie')}</button
+        onclick={() => (bold = !bold)}>{$tr('Pogrubienie')}</button
       >
       <button
         type="button"
-        class:active={italic}
+        class={{ active: italic }}
         aria-pressed={italic}
-        on:click={() => (italic = !italic)}>{$tr('Kursywa')}</button
+        onclick={() => (italic = !italic)}>{$tr('Kursywa')}</button
       >
     </div>
     <div class="sample">
@@ -134,7 +145,7 @@
           : $tr('Podgląd tekstu')}{/if}
     </div>
     <div class="row end">
-      <button type="button" on:click={() => dialog.close()}
+      <button type="button" onclick={() => dialog.close()}
         >{$tr('Anuluj')}</button
       >
       <button type="submit" class="primary" disabled={!data}
